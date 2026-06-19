@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SWSK Challenge The Sun 2026</title>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.0/p5.js"></script>
+    <script src="https://unpkg.com/ml5@0.12.2/dist/ml5.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+
+    <style>
+        * { box-sizing: border-box; }
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            font-family: 'Chakra Petch', sans-serif;
+            overflow: hidden;
+            background-image: url('swsk_bg.png');
+            background-size: cover;
+            background-position: center center;
+            background-repeat: no-repeat;
+            background-color: #000;
+        }
+
+        .page {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: none; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 5;
+            background: rgba(0, 0, 0, 0.35);
+            backdrop-filter: blur(2px);
+        }
+        .page.active { display: flex; }
+
+        .nav-menu {
+            position: absolute; top: 20px; right: 20px; z-index: 100;
+            display: flex; gap: 12px;
+        }
+        .nav-btn {
+            background: rgba(0, 0, 0, 0.75); color: #fff; border: 1.5px solid #ffd700;
+            padding: 10px 22px; border-radius: 4px; cursor: pointer;
+            font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 16px;
+            letter-spacing: 1px; text-transform: uppercase; transition: all 0.2s ease;
+        }
+        .nav-btn:hover { background: #ffa602; color: #000; transform: translateY(-2px); }
+
+        .landing-content {
+            width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+            padding-bottom: 150px;
+            background: transparent;
+        }
+        .menu-title {
+            font-family: 'Chakra Petch', sans-serif; font-size: 30px; font-weight: 700; font-style: italic;
+            background: rgba(0, 0, 0, 0.85); padding: 14px 40px; border-radius: 4px;
+            border: 2px solid #ffa602; margin-bottom: 35px;
+            box-shadow: 0 0 25px rgba(255, 215, 0, 0.35);
+            color: #fff; text-transform: uppercase; letter-spacing: 1px;
+        }
+        .button-group { display: flex; gap: 20px; width: 90%; max-width: 950px; }
+        .color-btn {
+            flex: 1; padding: 20px; font-size: 22px; font-weight: 700; font-family: 'Chakra Petch', sans-serif;
+            border-radius: 4px; cursor: pointer; color: #fff; border: 2px solid transparent;
+            text-transform: uppercase; letter-spacing: 1.5px;
+            transition: transform 0.2s, box-shadow 0.2s; box-shadow: 0 8px 20px rgba(0,0,0,0.6);
+        }
+        .color-btn:hover { transform: scale(1.04); box-shadow: 0 0 30px rgba(255,255,255,0.25); }
+
+        /* ปุ่มเลือกสีหน้าแรก */
+        .btn-blue   { background: linear-gradient(135deg, rgba(52,152,219,0.9),   rgba(41,128,185,0.9));   border-color: #3498db; }
+        .btn-pink   { background: linear-gradient(135deg, rgba(255,105,180,0.9),  rgba(219,112,147,0.9));  border-color: #ff69b4; }
+        .btn-orange { background: linear-gradient(135deg, rgba(241,196,15,0.9),   rgba(211,84,0,0.9));     border-color: #e67e22; }
+        .btn-purple { background: linear-gradient(135deg, rgba(155,89,182,0.9),   rgba(142,68,173,0.9));   border-color: #9b59b6; }
+
+        /* เอฟเฟกต์ไฟลุกรอบกล้องตอนทำคอมโบ */
+        #canvas-container.fire-Blue   { border-color: #3498db !important; animation: burnBlue   0.6s infinite alternate; }
+        #canvas-container.fire-Pink   { border-color: #ff69b4 !important; animation: burnPink   0.6s infinite alternate; }
+        #canvas-container.fire-Orange { border-color: #e67e22 !important; animation: burnOrange 0.6s infinite alternate; }
+        #canvas-container.fire-Purple { border-color: #9b59b6 !important; animation: burnPurple 0.6s infinite alternate; }
+
+        @keyframes burnBlue   { 0% { box-shadow: 0 0 20px #2980b9, inset 0 0 15px #3498db; } 100% { box-shadow: 0 0 55px #3498db, inset 0 0 30px #aed6f1; transform: scale(1.005); } }
+        @keyframes burnPink   { 0% { box-shadow: 0 0 20px #db7093, inset 0 0 15px #ff69b4; } 100% { box-shadow: 0 0 55px #ff69b4, inset 0 0 30px #f8c471; transform: scale(1.005); } }
+        @keyframes burnOrange { 0% { box-shadow: 0 0 20px #d35400, inset 0 0 15px #e67e22; } 100% { box-shadow: 0 0 55px #e67e22, inset 0 0 30px #fad7a1; transform: scale(1.005); } }
+        @keyframes burnPurple { 0% { box-shadow: 0 0 20px #8e44ad, inset 0 0 15px #9b59b6; } 100% { box-shadow: 0 0 55px #9b59b6, inset 0 0 30px #d2b4de; transform: scale(1.005); } }
+
+        /* สีแท่งกราฟคะแนน Leaderboard */
+        .fill-Blue   { background: linear-gradient(90deg, #2980b9, #3498db); }
+        .fill-Pink   { background: linear-gradient(90deg, #db7093, #ff69b4); }
+        .fill-Orange { background: linear-gradient(90deg, #d35400, #e67e22); }
+        .fill-Purple { background: linear-gradient(90deg, #8e44ad, #9b59b6); }
+
+        /* หน้า Game */
+        .game-header-area {
+            display: flex; align-items: center; gap: 20px;
+            margin-bottom: 14px; flex-wrap: wrap; justify-content: center;
+        }
+        .score-board {
+            font-family: 'Chakra Petch', sans-serif; font-size: 22px; font-weight: 700;
+            background: rgba(0,0,0,0.85); padding: 4px 24px; border-radius: 4px;
+            border: 1px solid rgba(255,255,255,0.1); color: #ffd700;
+        }
+        .status-box {
+            font-family: 'Chakra Petch', sans-serif; font-size: 18px; font-weight: 600;
+            background: rgba(0,0,0,0.85); padding: 4px 18px; border-radius: 4px;
+            border: 1px solid rgba(255,255,255,0.1); color: #fff;
+        }
+        #canvas-container {
+            border: 2px solid rgba(255,255,255,0.15); border-radius: 4px; overflow: hidden;
+        }
+
+        .btn-back {
+            margin-top: 15px; padding: 10px 26px; background: rgba(0,0,0,0.85); color: #fff;
+            border: 1px solid rgba(255,255,255,0.4); border-radius: 4px; cursor: pointer;
+            font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 15px; text-transform: uppercase;
+        }
+        .btn-back:hover { background: #fff; color: #000; border-color: #fff; }
+
+        /* หน้า Leaderboard */
+        .leaderboard-container {
+            width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .leaderboard-box {
+            width: 90%; max-width: 850px; background: rgba(0, 0, 0, 0.88);
+            border: 2px solid rgba(255, 215, 0, 0.25); border-radius: 4px; padding: 45px;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.95);
+        }
+        .house-row { margin-bottom: 30px; }
+        .house-info {
+            display: flex; justify-content: space-between; margin-bottom: 10px;
+            font-family: 'Chakra Petch', sans-serif; font-size: 24px; font-weight: 700; letter-spacing: 0.5px;
+        }
+        .bar-container {
+            width: 100%; height: 45px; background: rgba(255,255,255,0.04);
+            border-radius: 4px; border: 1px solid rgba(255,255,255,0.1); overflow: hidden;
+        }
+        .bar-fill { height: 100%; width: 0%; border-radius: 2px; transition: width 0.7s cubic-bezier(0.4, 0, 0.2, 1); }
+    </style>
+</head>
+<body>
+
+    <!-- ========== AUDIO ========== -->
+    <audio id="bg-music" loop>
+        <source src="tachiagariyo.mp3" type="audio/mpeg">
+    </audio>
+    <script>
+        document.addEventListener('click', function () {
+            const music = document.getElementById('bg-music');
+            if (music.paused) {
+                music.volume = 0.25;
+                music.play().catch(e => console.log("Audio play blocked:", e));
+            }
+        }, { once: true });
+    </script>
+
+    <!-- ========== NAV ========== -->
+    <div class="nav-menu">
+        <button class="nav-btn" onclick="switchPage('landing-page')">HOME</button>
+        <button class="nav-btn" onclick="switchPage('leaderboard-page')">LEADERBOARD</button>
+    </div>
+
+    <!-- ========== PAGE: LANDING ========== -->
+    <div id="landing-page" class="page active" style="background: rgba(0,0,0,0.1); backdrop-filter: none;">
+        <div class="landing-content">
+            <div class="menu-title">SELECT YOUR HOUSE TO START CHALLENGE</div>
+            <div class="button-group">
+                <button class="color-btn btn-blue"   onclick="joinGame('Blue')">BLUE DRAGON</button>
+                <button class="color-btn btn-pink"   onclick="joinGame('Pink')">PINK FOX</button>
+                <button class="color-btn btn-orange" onclick="joinGame('Orange')">ORANGE LION</button>
+                <button class="color-btn btn-purple" onclick="joinGame('Purple')">PURPLE TIGER</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== PAGE: GAME ========== -->
+    <div id="game-page" class="page">
+        <div class="game-header-area">
+            <h1 id="house-title" style="font-family:'Chakra Petch',sans-serif; font-size:26px; font-weight:700; margin:0; background:rgba(0,0,0,0.85); padding:4px 24px; border-radius:4px; border:1px solid rgba(255,255,255,0.1);">
+                HOUSE CHALLENGE
+            </h1>
+            <div class="score-board">TOTAL SCORE: <span id="score">0</span></div>
+            <div class="status-box">STATUS: <span id="pose-status" style="color:#f1c40f;">LOADING WEBCAM...</span></div>
+        </div>
+
+        <div id="canvas-container"></div>
+
+        <button class="btn-back" onclick="switchPage('landing-page')">BACK TO HOME</button>
+    </div>
+
+    <!-- ========== PAGE: LEADERBOARD ========== -->
+    <div id="leaderboard-page" class="page">
+        <div class="leaderboard-container">
+            <h1 style="font-family:'Chakra Petch'; font-size:44px; font-weight:700; font-style:italic; margin-bottom:5px; color:#ffd700; background:rgba(0,0,0,0.85); padding:8px 35px; border-radius:4px; text-shadow:0 0 15px rgba(255,215,0,0.4); border:1px solid rgba(255,215,0,0.2);">
+                SWSK CHALLENGE THE SUN 2026
+            </h1>
+            <p style="color:#fff; margin-bottom:30px; background:rgba(0,0,0,0.75); padding:5px 20px; border-radius:4px; font-weight:600; letter-spacing:2px; font-size:16px;">
+                REAL-TIME HOUSE LEADERBOARD
+            </p>
+
+            <div class="leaderboard-box">
+                <!-- Blue -->
+                <div class="house-row">
+                    <div class="house-info">
+                        <span style="color:#3498db">BLUE DRAGON</span>
+                        <span id="lbl-Blue" style="color:#fff">0 PTS</span>
+                    </div>
+                    <div class="bar-container"><div class="bar-fill fill-Blue" id="bar-Blue"></div></div>
+                </div>
+                <!-- Pink -->
+                <div class="house-row">
+                    <div class="house-info">
+                        <span style="color:#ff69b4">PINK FOX</span>
+                        <span id="lbl-Pink" style="color:#fff">0 PTS</span>
+                    </div>
+                    <div class="bar-container"><div class="bar-fill fill-Pink" id="bar-Pink"></div></div>
+                </div>
+                <!-- Orange -->
+                <div class="house-row">
+                    <div class="house-info">
+                        <span style="color:#e67e22">ORANGE LION</span>
+                        <span id="lbl-Orange" style="color:#fff">0 PTS</span>
+                    </div>
+                    <div class="bar-container"><div class="bar-fill fill-Orange" id="bar-Orange"></div></div>
+                </div>
+                <!-- Purple -->
+                <div class="house-row" style="margin-bottom:0;">
+                    <div class="house-info">
+                        <span style="color:#9b59b6">PURPLE TIGER</span>
+                        <span id="lbl-Purple" style="color:#fff">0 PTS</span>
+                    </div>
+                    <div class="bar-container"><div class="bar-fill fill-Purple" id="bar-Purple"></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== MAIN SCRIPT ========== -->
+    <script>
+        // -------------------------------------------------------
+        // Firebase — เริ่มต้นครั้งเดียวที่นี่เท่านั้น
+        // -------------------------------------------------------
+        const firebaseConfig = {
+            apiKey: "AIzaSyBzyrCiwg0P1cTvUaR9QDqGTZ6vK3-NSCg",
+            authDomain: "swsk-sports-2026.firebaseapp.com",
+            projectId: "swsk-sports-2026",
+            storageBucket: "swsk-sports-2026.firebasestorage.app",
+            messagingSenderId: "256180087079",
+            appId: "1:256180087079:web:eed6c1d00a1e229c5f6102",
+            measurementId: "G-F02J44EW9Z"
+        };
+
+        let db;
+        let isFirebaseReady = false;
+        try {
+            firebase.initializeApp(firebaseConfig);
+            db = firebase.firestore();
+            isFirebaseReady = true;
+            console.log("🔥 Connected to Firebase Successfully!");
+        } catch (e) {
+            console.error("Firebase Initialization Error:", e);
+        }
+
+        // -------------------------------------------------------
+        // Game State
+        // -------------------------------------------------------
+        let currentHouse = "";
+        let video;
+        let poseNet;
+        let poses = [];
+        let score = 0;
+        let aiLoaded = false;
+        let multiPlayerStates = [];
+        let scoreTimestamps = [];
+
+        // -------------------------------------------------------
+        // Page Navigation
+        // -------------------------------------------------------
+        function switchPage(pageId) {
+            const container = document.getElementById('canvas-container');
+            if (container) container.className = "";
+            scoreTimestamps = [];
+
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById(pageId).classList.add('active');
+        }
+
+        // -------------------------------------------------------
+        // Join Game — เลือกทีมและเริ่มเกม
+        // -------------------------------------------------------
+        function joinGame(houseName) {
+            currentHouse = houseName;
+            score = 0;
+            document.getElementById('score').innerText = score;
+            multiPlayerStates = [];
+            scoreTimestamps = [];
+
+            const container = document.getElementById('canvas-container');
+            if (container) container.className = "";
+
+            const title = document.getElementById('house-title');
+            const houseLabels = {
+                Blue:   { label: 'BLUE DRAGON',   color: '#3498db' },
+                Pink:   { label: 'PINK FOX',       color: '#ff69b4' },
+                Orange: { label: 'ORANGE LION',    color: '#e67e22' },
+                Purple: { label: 'PURPLE TIGER',   color: '#9b59b6' }
+            };
+            title.innerText = `CHALLENGE : ${houseLabels[houseName].label}`;
+            title.style.color = houseLabels[houseName].color;
+
+            switchPage('game-page');
+        }
+
+        // -------------------------------------------------------
+        // p5.js — setup
+        // -------------------------------------------------------
+        function setup() {
+            let canvas = createCanvas(960, 540);
+            canvas.parent('canvas-container');
+
+            // บังคับสัดส่วน 16:9 เพื่อไม่ให้ภาพบีบ
+            let constraints = {
+                video: { width: 960, height: 540, aspectRatio: 1.7777777778 },
+                audio: false
+            };
+
+            video = createCapture(constraints);
+            video.size(width, height);
+            video.hide();
+
+            poseNet = ml5.poseNet(video, {
+                maxPoseDetections: 5,
+                scoreThreshold: 0.15,
+                detectionType: 'multiple'
+            }, function () {
+                aiLoaded = true;
+                document.getElementById('pose-status').innerText = "AI ACTIVE! BOUNCE GENTLY TO START!";
+                document.getElementById('pose-status').style.color = '#2ecc71';
+            });
+
+            poseNet.on('pose', function (results) {
+                poses = results;
+            });
+        }
+
+        // -------------------------------------------------------
+        // p5.js — draw loop
+        // -------------------------------------------------------
+        function draw() {
+            if (!video) return;
+
+            // กระจกสะท้อน (mirror)
+            translate(width, 0);
+            scale(-1, 1);
+            image(video, 0, 0, width, height);
+
+            let currentTime = millis();
+
+            // ลบ timestamp ที่เกิน 3 วินาทีออก (สำหรับตรวจ combo)
+            scoreTimestamps = scoreTimestamps.filter(t => currentTime - t < 3000);
+
+            const container = document.getElementById('canvas-container');
+
+            // ----- เอฟเฟกต์ไฟลุก (Fire Effect) — ตรวจสอบตามทีมที่เลือก -----
+            if (container) {
+                if (scoreTimestamps.length >= 2) {
+                    // มีคอมโบ — ใส่คลาสไฟตามทีม
+                    const fireClass = 'fire-' + currentHouse;
+                    if (!container.classList.contains(fireClass)) {
+                        container.className = fireClass;
+
+                        const comboMessages = {
+                            Blue:   { text: "🔥 BLUE DRAGON COMBO ON FIRE!! 🔥",   color: '#3498db' },
+                            Pink:   { text: "🔥 PINK FOX COMBO ON FIRE!! 🔥",       color: '#ff69b4' },
+                            Orange: { text: "🔥 ORANGE LION COMBO ON FIRE!! 🔥",    color: '#e67e22' },
+                            Purple: { text: "🔥 PURPLE TIGER COMBO ON FIRE!! 🔥",   color: '#9b59b6' }
+                        };
+
+                        const msg = comboMessages[currentHouse];
+                        if (msg) {
+                            document.getElementById('pose-status').innerText = msg.text;
+                            document.getElementById('pose-status').style.color = msg.color;
+                        }
+                    }
+                } else {
+                    // ไม่มีคอมโบ — เคลียร์ไฟ
+                    if (container.className !== "") {
+                        container.className = "";
+                        document.getElementById('pose-status').innerText = "JUMP AND CLAP TOGETHER!";
+                        document.getElementById('pose-status').style.color = '#2ecc71';
+                    }
+                }
+            }
+
+            // ----- ตรวจจับท่าทางและให้คะแนน -----
+            if (poses.length > 0) {
+                for (let pIdx = 0; pIdx < poses.length; pIdx++) {
+                    let pose = poses[pIdx].pose;
+                    if (pose.score < 0.15) continue;
+
+                    // เตรียม state ของผู้เล่นคนนี้ถ้ายังไม่มี
+                    if (!multiPlayerStates[pIdx]) {
+                        multiPlayerStates[pIdx] = {
+                            isActive: false,
+                            lastScoreTime: 0,
+                            baseHipY: 0,
+                            hasJumpedUp: false
+                        };
+                    }
+
+                    // วาดโครงกระดูก
+                    stroke(255, 166, 2);
+                    strokeWeight(3);
+
+                    function drawBone(p1, p2) {
+                        if (p1 && p2 && p1.confidence > 0.15 && p2.confidence > 0.15) {
+                            line(p1.x, p1.y, p2.x, p2.y);
+                        }
+                    }
+
+                    drawBone(pose.leftShoulder,  pose.rightShoulder);
+                    drawBone(pose.leftShoulder,  pose.leftHip);
+                    drawBone(pose.rightShoulder, pose.rightHip);
+                    drawBone(pose.leftHip,       pose.rightHip);
+                    drawBone(pose.leftShoulder,  pose.leftElbow);
+                    drawBone(pose.leftElbow,     pose.leftWrist);
+                    drawBone(pose.rightShoulder, pose.rightElbow);
+                    drawBone(pose.rightElbow,    pose.rightWrist);
+                    drawBone(pose.leftHip,       pose.leftKnee);
+                    drawBone(pose.leftKnee,      pose.leftAnkle);
+                    drawBone(pose.rightHip,      pose.rightKnee);
+                    drawBone(pose.rightKnee,     pose.rightAnkle);
+
+                    // วาดจุด keypoint
+                    fill(255, 0, 0);
+                    noStroke();
+                    const ignoredParts = ['nose', 'leftEye', 'rightEye', 'leftEar', 'rightEar'];
+                    for (let i = 0; i < pose.keypoints.length; i++) {
+                        let kp = pose.keypoints[i];
+                        if (kp.confidence > 0.15 && !ignoredParts.includes(kp.label)) {
+                            ellipse(kp.x, kp.y, 12, 12);
+                        }
+                    }
+
+                    // ----- ตรวจสอบท่ากระโดดแล้วลดขา (Jump & Land) -----
+                    let leftWrist    = pose.leftWrist;
+                    let rightWrist   = pose.rightWrist;
+                    let leftShoulder = pose.leftShoulder;
+                    let rightShoulder= pose.rightShoulder;
+                    let leftHip      = pose.leftHip;
+                    let rightHip     = pose.rightHip;
+                    let leftLegSpot  = (pose.leftAnkle  && pose.leftAnkle.confidence  > 0.15) ? pose.leftAnkle  : pose.leftKnee;
+                    let rightLegSpot = (pose.rightAnkle && pose.rightAnkle.confidence > 0.15) ? pose.rightAnkle : pose.rightKnee;
+
+                    if (leftWrist && rightWrist && leftShoulder && rightShoulder &&
+                        leftHip && rightHip && leftLegSpot && rightLegSpot &&
+                        leftWrist.confidence > 0.15 && rightWrist.confidence > 0.15 &&
+                        leftHip.confidence   > 0.15 && rightHip.confidence   > 0.15) {
+
+                        let currentHipY    = (leftHip.y + rightHip.y) / 2;
+                        let legDistance    = dist(leftLegSpot.x,  leftLegSpot.y,  rightLegSpot.x,  rightLegSpot.y);
+                        let shoulderWidth  = dist(leftShoulder.x, leftShoulder.y, rightShoulder.x, rightShoulder.y);
+
+                        // บันทึก baseHipY เมื่อมือยังอยู่ต่ำกว่าไหล่ (ยืนปกติ)
+                        if (leftWrist.y > leftShoulder.y && rightWrist.y > rightShoulder.y) {
+                            multiPlayerStates[pIdx].baseHipY = currentHipY;
+                        }
+
+                        // ตรวจกระโดด: สะโพกขึ้น + มือสูงกว่าไหล่ + ขาแยก
+                        if (multiPlayerStates[pIdx].baseHipY > 0) {
+                            let jumpHeight = multiPlayerStates[pIdx].baseHipY - currentHipY;
+
+                            if (jumpHeight > 7 &&
+                                leftWrist.y  < leftShoulder.y &&
+                                rightWrist.y < rightShoulder.y &&
+                                legDistance  > shoulderWidth * 1.05) {
+                                multiPlayerStates[pIdx].hasJumpedUp = true;
+                                multiPlayerStates[pIdx].isActive    = true;
+                            }
+                        }
+
+                        // ตรวจลงพื้น: มือต่ำกว่าไหล่ + ขาชิด → ให้คะแนน
+                        if (leftWrist.y  > leftShoulder.y &&
+                            rightWrist.y > rightShoulder.y &&
+                            legDistance  < shoulderWidth * 0.95) {
+
+                            if (multiPlayerStates[pIdx].isActive &&
+                                multiPlayerStates[pIdx].hasJumpedUp &&
+                                (currentTime - multiPlayerStates[pIdx].lastScoreTime > 400)) {
+
+                                score++;
+                                multiPlayerStates[pIdx].isActive    = false;
+                                multiPlayerStates[pIdx].hasJumpedUp = false;
+                                multiPlayerStates[pIdx].lastScoreTime = currentTime;
+
+                                scoreTimestamps.push(currentTime);
+                                document.getElementById('score').innerText = score;
+
+                                // บันทึกคะแนนไปยัง Firebase (collection: swr_scores, doc: ชื่อทีม)
+                                if (isFirebaseReady) {
+                                    db.collection("swr_scores").doc(currentHouse).set({
+                                        total_score: firebase.firestore.FieldValue.increment(1)
+                                    }, { merge: true });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // รีเซ็ต transform กระจก
+            scale(-1, 1);
+            translate(-width, 0);
+        }
+
+        // -------------------------------------------------------
+        // Leaderboard — Realtime listener (4 ทีม: Blue, Pink, Orange, Purple)
+        // -------------------------------------------------------
+        if (isFirebaseReady) {
+            db.collection("swr_scores").onSnapshot((snapshot) => {
+                // ค่าเริ่มต้นทุกทีมเป็น 0
+                let data = { Blue: 0, Pink: 0, Orange: 0, Purple: 0 };
+
+                snapshot.forEach(doc => {
+                    if (data.hasOwnProperty(doc.id)) {
+                        data[doc.id] = doc.data().total_score || 0;
+                    }
+                });
+
+                // หา max เพื่อคำนวณความกว้าง bar (ขั้นต่ำ 1 กัน divide-by-zero)
+                let max = Math.max(data.Blue, data.Pink, data.Orange, data.Purple, 1);
+
+                for (let key in data) {
+                    document.getElementById(`lbl-${key}`).innerText = data[key].toLocaleString() + " PTS";
+                    let pct = (data[key] / max) * 100;
+                    // ถ้ามีคะแนนแต่น้อยมาก ให้แสดง bar ขั้นต่ำ 12% เพื่อให้เห็นชัด
+                    if (data[key] > 0 && pct < 12) pct = 12;
+                    document.getElementById(`bar-${key}`).style.width = pct + "%";
+                }
+            });
+        }
+    </script>
+</body>
+</html>
