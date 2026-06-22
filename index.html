@@ -272,9 +272,40 @@
         let scoreTimestamps = [];
 
         // -------------------------------------------------------
-        // Page Navigation
+        // Page Navigation & ส่งคะแนนเข้า Google Sheets
         // -------------------------------------------------------
         function switchPage(pageId) {
+            // ----- [ส่วนที่เพิ่มใหม่] ตรวจสอบว่ากำลังออกจากหน้าเกม และมีคะแนนสะสมอยู่หรือไม่ -----
+            const gamePage = document.getElementById('game-page');
+            if (gamePage && gamePage.classList.contains('active') && score > 0) {
+                
+                // 1. แปลงชื่อทีมของหน้าเกม ให้ตรงกับ ID ใน Google Sheets
+                let teamId = "";
+                if (currentHouse === "Blue") teamId = "blue-dragon";
+                else if (currentHouse === "Pink") teamId = "pink-fox";
+                else if (currentHouse === "Orange") teamId = "orange-lion";
+                else if (currentHouse === "Purple") teamId = "purple-tiger";
+
+                // 2. ส่งคะแนนไปยัง Google Apps Script API ของคุณ
+                const API_URL = "https://script.google.com/macros/s/AKfycbz5JXGAslFnMbZNzFkVwkDmGQwU8WL94bgfdtg3xBmWb1BQaNBX9ngFi796BfTYLjy0/exec";
+
+                fetch(API_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'addGameScore',
+                        teamId: teamId,
+                        score: score
+                    })
+                }).then(() => console.log(`[Google Sheets] ส่งคะแนน ${score} ให้ทีม ${teamId} เรียบร้อย!`));
+
+                // 3. รีเซ็ตคะแนนเป็น 0 เพื่อป้องกันการกดออกแล้วได้คะแนนซ้ำซ้อน
+                score = 0;
+                document.getElementById('score').innerText = score;
+            }
+            // -------------------------------------------------------------------
+
             const container = document.getElementById('canvas-container');
             if (container) container.className = "";
             scoreTimestamps = [];
@@ -282,7 +313,6 @@
             document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
             document.getElementById(pageId).classList.add('active');
         }
-
         // -------------------------------------------------------
         // Join Game — เลือกทีมและเริ่มเกม
         // -------------------------------------------------------
